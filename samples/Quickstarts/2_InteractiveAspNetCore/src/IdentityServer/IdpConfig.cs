@@ -86,10 +86,6 @@ namespace IdentityServer
                     continue;
                 }
 
-                // List sections: the whole line is a value (URIs may contain '=').
-                if (section == "redirect_uris") { redirect.Add(line); continue; }
-                if (section == "post_logout_redirect_uris") { postLogout.Add(line); continue; }
-
                 var eq = line.IndexOf('=');
                 if (eq <= 0)
                     throw new FormatException($"{source}: line {i + 1}: expected 'key = value'");
@@ -119,6 +115,14 @@ namespace IdentityServer
                     case "server":
                         if (key != "url") throw new FormatException($"{source}: line {i + 1}: unknown key '{key}'");
                         serverUrl = value;
+                        break;
+                    case "redirect_uris":
+                        if (key != "url") throw new FormatException($"{source}: line {i + 1}: expected 'url = <uri>'");
+                        redirect.Add(value);
+                        break;
+                    case "post_logout_redirect_uris":
+                        if (key != "url") throw new FormatException($"{source}: line {i + 1}: expected 'url = <uri>'");
+                        postLogout.Add(value);
                         break;
                     default:
                         throw new FormatException($"{source}: line {i + 1}: key before any [section]");
