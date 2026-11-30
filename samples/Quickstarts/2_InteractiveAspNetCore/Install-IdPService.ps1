@@ -118,6 +118,17 @@ if (-not $idpZip) {
 }
 Write-Host "    IdP zip: $($idpZip.FullName)"
 
+# Stage the zip locally: extracting from the UNC share is slow/flaky.
+$localZip = Join-Path $DevtoolsRoot $idpZip.Name
+$staged = Get-Item $localZip -ErrorAction SilentlyContinue
+if (-not $staged -or $staged.Length -ne $idpZip.Length -or
+    $staged.LastWriteTime -ne $idpZip.LastWriteTime) {
+    Write-Host "    Copying to $localZip (missing or changed)..."
+    Copy-Item $idpZip.FullName $localZip
+} else {
+    Write-Host "    Reusing $localZip (unchanged)"
+}
+
 Write-Step "Placing the IdP at $AppDir..."
 $runningSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($runningSvc -and $runningSvc.Status -eq 'Running') {
@@ -125,7 +136,7 @@ if ($runningSvc -and $runningSvc.Status -eq 'Running') {
     Stop-Service -Name $ServiceName -Force
 }
 $Holder = Join-Path $DevtoolsRoot ('idp-extract-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-Expand-Zip $idpZip.FullName $Holder          # zip is rooted at 'idp/' -> $Holder\idp\...
+Expand-Zip $localZip $Holder          # zip is rooted at 'idp/' -> $Holder\idp\...
 
 $keyBackup = $null
 if (Test-Path $AppDir) {
