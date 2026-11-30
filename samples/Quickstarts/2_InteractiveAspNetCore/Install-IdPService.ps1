@@ -23,15 +23,6 @@ param([switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
 
-# Windows PowerShell 5.1 only. `#Requires -Version 5.1` is NOT enough: it only
-# sets a floor, so PowerShell 7 (Core, v7+) would still pass. Gate on the edition
-# too, which rejects pwsh and any non-Windows PowerShell. The param block must be
-# the first statement in the script, so this gate lives just below it.
-if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion -lt [version]'5.1') {
-    Write-Error "This script requires Windows PowerShell 5.1. It will not run under PowerShell 7 (pwsh). Open a Windows PowerShell 5.1 session and try again."
-    exit 1
-}
-
 # ---- Configuration ---------------------------------------------------------
 $ServiceName = 'idp'
 $DisplayName = 'OSCAR IdentityServer'
@@ -144,10 +135,23 @@ if (Test-Path $AppDir) {
         $keyBackup = Join-Path $Holder 'tempkey.jwk'
         Copy-Item "$AppDir\tempkey.jwk" $keyBackup
     }
-    Remove-Item -Recurse -Force $AppDir
+    # Preserve operator config + database across reinstalls.
+    if (Test-Path "$AppDir\idp.ini") { Copy-Item "$AppDir\idp.ini" $DevtoolsRoot -Force }
+    if (Test-Path "$AppDir\idp.db*") {
+        if (Test-Path (Join-Path $DevtoolsRoot 'idp.db*')) { Remove-Item (Join-Path $DevtoolsRoot 'idp.db*') -Force }
+        Copy-Item "$AppDir\idp.db*" $DevtoolsRoot -Force
+    }
+    try {
+        Remove-Item -Recurse -Force $AppDir
+    } catch {
+        Write-Error "Cannot remove $AppDir - it is in use. Close any console window whose current directory is $AppDir (or run 'cd \' in it), make sure the '$ServiceName' service is stopped, then re-run."
+        exit 1
+    }
 }
 Move-Item "$Holder\idp" $AppDir
 if ($keyBackup) { Copy-Item $keyBackup "$AppDir\tempkey.jwk" }
+if (Test-Path (Join-Path $DevtoolsRoot 'idp.ini')) { Move-Item (Join-Path $DevtoolsRoot 'idp.ini') $AppDir -Force }
+if (Test-Path (Join-Path $DevtoolsRoot 'idp.db*')) { Move-Item (Join-Path $DevtoolsRoot 'idp.db*') $AppDir -Force }
 Remove-Item $Holder -Recurse -Force
 
 # Publish from source, or reuse already-published output.
