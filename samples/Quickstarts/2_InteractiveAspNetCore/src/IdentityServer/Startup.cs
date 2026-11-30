@@ -13,6 +13,7 @@ using IdentityServer4.EntityFramework.Stores;
 using IdentityServer4.Services;
 using IdentityServer4.Stores;
 using Microsoft.EntityFrameworkCore;
+using System.Linq;
 
 namespace IdentityServer
 {
@@ -103,12 +104,18 @@ namespace IdentityServer
             });
             
             // Log startup info
+            var cfg = IdpConfig.Current;
+            var client = Config.Clients.First();
             Log.Information(
                 "=========================================\n" +
                 "IdentityServer4 for OSCAR EMR Testing\n" +
                 "=========================================\n" +
                 "\n" +
                 "Configuration:\n" +
+                $"  - Config: {cfg.SourceFile ?? "defaults (no idp.ini / idp.conf)"}\n" +
+                $"  - Listen: {cfg.ServerUrl ?? "ASPNETCORE_URLS / launchSettings"}\n" +
+                $"  - Redirect URIs: {client.RedirectUris.Count}\n" +
+                $"  - Users: {TestUsers.Users.Count}\n" +
                 "  - Client ID: EMR-client\n" +
                 "  - Access Token Lifetime: 10 seconds\n" +
                 "  - Refresh Token: OneTimeOnly (rotating)\n" +

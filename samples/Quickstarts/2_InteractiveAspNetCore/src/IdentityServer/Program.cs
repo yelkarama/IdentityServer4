@@ -8,6 +8,7 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Sinks.SystemConsole.Themes;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -17,6 +18,9 @@ namespace IdentityServer
 {
     public class Program
     {
+        // Static: a local would be collectable if Main ever stops blocking.
+        private static IdpConfigPoller _configPoller;
+
         public static int Main(string[] args)
         {
             var info = typeof(Program).Assembly
@@ -27,6 +31,43 @@ namespace IdentityServer
             {
                 Console.WriteLine($"OSCAR IdentityServer {info}");
                 return 0;
+            }
+
+            try
+            {
+                IdpConfig.Current = IdpConfig.Load();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex is FormatException ? ex.Message : $"idp config: {ex.Message}");
+                return 1;
+            }
+
+            if (args.Any(a => a == "--check-config"))
+            {
+                var cfg = IdpConfig.Current;
+                Console.WriteLine($"config: {cfg.SourceFile ?? "defaults (no idp.ini / idp.conf)"}");
+                Console.WriteLine($"url: {cfg.ServerUrl ?? "not set (launchSettings / ASPNETCORE_URLS)"}");
+                Console.WriteLine($"redirect_uris: {cfg.RedirectUris.Count}");
+                Console.WriteLine($"post_logout_redirect_uris: {cfg.PostLogoutRedirectUris.Count}");
+                Console.WriteLine($"users: {string.Join(", ", cfg.Users.Keys)}");
+                return 0;
+            }
+
+            // idp.ini's url wins over launchSettings' --urls arg and any
+            // pre-set ASPNETCORE_URLS: the env var is the highest-precedence
+            // Kestrel source, so set it and drop the arg (flag and value).
+            if (IdpConfig.Current.ServerUrl != null)
+            {
+                var cleaned = new List<string>();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "--urls") { i++; continue; } // skip flag + value
+                    if (args[i].StartsWith("--urls=")) continue;
+                    cleaned.Add(args[i]);
+                }
+                args = cleaned.ToArray();
+                Environment.SetEnvironmentVariable("ASPNETCORE_URLS", IdpConfig.Current.ServerUrl);
             }
 
             // Reset the log file on every (re)start of the service, before the
@@ -46,6 +87,8 @@ namespace IdentityServer
                     flushToDiskInterval: TimeSpan.FromSeconds(1))
                 .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level}] {SourceContext}{NewLine}{Message:lj}{NewLine}{Exception}{NewLine}", theme: AnsiConsoleTheme.Code)
                 .CreateLogger();
+
+            _configPoller = new IdpConfigPoller(Directory.GetCurrentDirectory());
 
             try
             {

@@ -1,6 +1,8 @@
 using IdentityModel;
 using IdentityServer4.Test;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 
 namespace IdentityServer
@@ -10,8 +12,43 @@ namespace IdentityServer
         // LOCAL-TEST ONLY: plaintext passwords below are weak by design for OSCAR login
         // testing. Do NOT deploy this sample to a non-loopback host; move these to config
         // and enforce strong passwords before any real use.
-        public static List<TestUser> Users =>
-            new List<TestUser>
+        // Passwords are overridable via idp.ini [users]; unknown usernames there
+        // get a minimal account (accountNt + name only).
+        //
+        // The list instance is stable: TestUserStore captures it at startup and
+        // queries it per login, so Refresh() mutates it in place for hot reload.
+        // ponytail: a login racing Refresh() can throw; fine for a local test IdP.
+        private static readonly List<TestUser> _users = Build();
+
+        public static List<TestUser> Users => _users;
+
+        public static void Refresh()
+        {
+            var fresh = Build();
+            foreach (var existing in _users.ToList())
+            {
+                var match = fresh.FirstOrDefault(f =>
+                    string.Equals(f.Username, existing.Username, StringComparison.OrdinalIgnoreCase));
+                if (match == null)
+                {
+                    _users.Remove(existing);
+                }
+                else
+                {
+                    existing.Password = match.Password;
+                    existing.Claims = match.Claims;
+                }
+            }
+            foreach (var u in fresh)
+            {
+                if (!_users.Any(x => string.Equals(x.Username, u.Username, StringComparison.OrdinalIgnoreCase)))
+                    _users.Add(u);
+            }
+        }
+
+        private static List<TestUser> Build()
+        {
+            var users = new List<TestUser>
             {
                 // CUSTOM USER: oscardoc
                 new TestUser
@@ -166,6 +203,49 @@ namespace IdentityServer
                         new Claim("provider_no", "999996"),
                     }
                 }
-            };
+                };
+
+                foreach (var (username, password) in IdpConfig.Current.Users)
+                {
+                    var existing = users.FirstOrDefault(u =>
+                        string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                    {
+                        existing.Password = password;
+                    }
+                    else
+                    {
+                        users.Add(new TestUser
+                        {
+                            SubjectId = "ini-" + username,
+                            Username = username,
+                            Password = password,
+                            Claims = new List<Claim>
+                            {
+                                new Claim("accountNt", username),
+                                new Claim(JwtClaimTypes.Name, username),
+                            }
+                        });
+                    }
+                }
+
+                // ini claims (username.claim = value) override same-type claims.
+                foreach (var (username, claimSet) in IdpConfig.Current.UserClaims)
+                {
+                    var user = users.FirstOrDefault(u =>
+                        string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase));
+                    if (user == null) continue; // no password line -> user doesn't exist
+                    foreach (var (claimType, claimValue) in claimSet)
+                    {
+                        foreach (var c in user.Claims.Where(c =>
+                            string.Equals(c.Type, claimType, StringComparison.OrdinalIgnoreCase)).ToList())
+                            user.Claims.Remove(c);
+                        user.Claims.Add(new Claim(claimType, claimValue));
+                    }
+                }
+
+            return users;
+        }
     }
 }
+

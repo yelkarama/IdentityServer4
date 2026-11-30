@@ -16,6 +16,10 @@ services:
       - dp-keys:/app/dp-keys
       - is-keys:/root/.identityserver
       - is-grants:/app/db
+      # Local operator overrides (git-ignored); wins over ASPNETCORE_URLS when [server] url is set.
+      # Create the file before the first `up` - Docker materializes a missing
+      # bind-mount source as an empty directory, which then blocks creating it.
+      - ./idp.local.ini:/app/idp.ini
     networks:
       - oscar-network
     restart: always

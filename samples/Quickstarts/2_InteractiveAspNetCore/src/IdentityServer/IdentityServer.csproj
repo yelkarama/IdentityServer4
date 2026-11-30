@@ -24,6 +24,9 @@
          Local fork source, like the core IS4 reference above. -->
     <ProjectReference Include="../../../../../src/EntityFramework.Storage/src/IdentityServer4.EntityFramework.Storage.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+
+    <!-- Operator config; read from the working dir at startup. -->
+    <Content Include="idp.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
     
   <Target Name="EmbedGitInfo" BeforeTargets="GetAssemblyVersion">

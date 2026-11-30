@@ -222,3 +222,6 @@ samples/Quickstarts/2_InteractiveAspNetCore/src/IdentityServer/idp/
 idp.db
 idp.db-shm
 idp.db-wal
+
+# local IdP operator overrides (mounted into the container as /app/idp.ini)
+idp.local.ini*
